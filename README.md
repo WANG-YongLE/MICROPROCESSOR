@@ -1,6 +1,6 @@
 # PIC18F4520 俄羅斯方塊：組員說明
 
-> 2026 微算機期末專題・整理日期：2026/11/18
+> 2026 微算機期末專題・整理日期：2026/11/28
 > 這份是給組員快速了解專題現況、要做什麼、怎麼分工的說明。
 
 ---
@@ -42,11 +42,19 @@
 | 單人版電路圖、接線圖 | `hardware/電路圖.png`、`接線圖.png` | ✅ |
 | **進階版電路圖** | `hardware/電路圖_進階版.png / .svg` | ✅ 含接線表與零件表 |
 | 單人版網頁 | `pc/tetris_monitor.html` | ✅ |
-| **進階版網頁（雙盤面）** | `pc/tetris_vs_monitor.html` | ✅ 示範模式正常 |
+| **進階版網頁（雙盤面）** | `pc/tetris_vs_monitor.html` | ✅ 示範模式正常，支援 USB（Web Serial）和 Wi‑Fi |
+| Pico W 無線觀戰（可選） | `pico/main.py` | ✅ 已在電腦上模擬測試，**還沒在真的 Pico W 上跑過**（見第 15 節） |
 | 提案 | `proposal/第十三組_期末專題大綱.pdf` | ✅ 已交（進階版） |
 | **實體電路接線＋燒錄** | — | ❌ **還沒做，最優先**（步驟見第 14 節） |
 
 > ⚠️ **到目前為止所有東西都只在模擬器跑過，還沒上過實體板子。** 先燒單人版確認最小系統、按鈕、UART 正常，再換進階版。
+
+**下一步（照順序）**
+1. 在 MPLAB X 組譯 `tetris_vs_pic18f4520.asm`（這台電腦沒有 MPASM，**還沒實際組譯過**，可能會有少數語法錯誤要修）。
+2. 單人版重新 Build 一次再燒錄，因為 `firmware/` 裡的 `.HEX`、`.LST` 還是修 bug 之前的舊檔。
+3. 接實體電路（第 14 節），先單人版、再進階版。
+4. 要用 Pico W 的話，照第 15 節燒 MicroPython、上傳檔案；**先跟助教確認可以接其他板子，並留下書面證據**。
+5. 驗證方式：韌體是用自己寫的 PIC18 指令級模擬器測的（按鍵、碰牆、AI、垃圾行、勝負、LED、UART 檢查碼都通過），實機結果可能還會有差異，遇到問題記下「現象 → 原因 → 修正 → 驗證」寫進報告。
 
 ---
 
@@ -248,7 +256,9 @@ project/
 │  └─ 接線圖.png / .svg
 ├─ pc/
 │  ├─ tetris_monitor.html          單人版網頁（208 bytes 封包）
-│  └─ tetris_vs_monitor.html       進階版雙盤面網頁（212 bytes 封包）
+│  └─ tetris_vs_monitor.html       進階版雙盤面網頁（212 bytes 封包，USB 或 Wi‑Fi）
+├─ pico/
+│  └─ main.py                      Pico W：Wi‑Fi 熱點＋網頁伺服器（MicroPython）
 └─ proposal/
    ├─ 專題大綱提案_基本版.docx / .pdf
    └─ 第十三組_期末專題大綱.docx / .pdf   ← 已交出的提案
@@ -334,4 +344,49 @@ project/
 4. 轉可變電阻，網頁「下落間隔」數字要跟著變 → ADC OK。
 5. LED 要有呼吸燈 → PWM OK。完全不亮先檢查 LED 方向和 330 Ω。
 6. 按 RD5 讓玩家 1 變 AI，看它自己移動、落底。
+
+---
+
+## 15. 用 Pico W 讓手機無線觀戰（可選）
+
+PIC 程式**完全不用改**。Pico W 只負責「聽」PIC 的 UART TX，把收到的資料原封不動轉給連上它 Wi‑Fi 的手機，所以檢查碼和重新同步還是在網頁端處理。遊戲和 AI 一樣全部在 PIC 上跑。
+
+```
+PIC ──UART──┬── USB-TTL ── 電腦（Web Serial，可以不接）
+            └── Pico W ── Wi‑Fi ── 手機／平板瀏覽器
+```
+
+### 15.1 接線（電路圖右下「可選：Wi‑Fi 顯示」）
+
+| 從 | 到 | 說明 |
+|---|---|---|
+| PIC RC6/TX（25 腳） | **2.2 kΩ** → Pico W **GP1**（實體 pin 2） | |
+| Pico W GP1 | **3.3 kΩ** → GND | 把 5 V 分壓成 3.0 V。**Pico 的腳位不耐 5 V，一定要分壓**，直接接會燒壞 |
+| PIC GND | Pico W GND（pin 3） | 一定要共地 |
+| 電源 | Pico W 的 USB 接行動電源或電腦 | 或者把 PIC 的 5 V 接到 VSYS（pin 39） |
+
+USB-TTL 和 Pico W 可以同時接在同一條 TX 線上（一個發送、兩個接收沒問題），電腦和手機會同時有畫面。
+
+### 15.2 安裝
+
+1. 按住 Pico W 上的 **BOOTSEL** 鍵插上 USB，電腦會出現一個隨身碟 `RPI-RP2`。
+2. 從 <https://micropython.org/download/RPI_PICO_W/> 下載 **Pico W** 版的 `.uf2`，拖進那個隨身碟，Pico 會自動重開。
+3. 安裝 **Thonny**，右下角直譯器選「MicroPython (Raspberry Pi Pico)」。
+4. 用 Thonny 把這兩個檔案存到 Pico 上（檔名不能改）：
+   - `pico/main.py` → 存成 `main.py`
+   - `pc/tetris_vs_monitor.html` → 存成 `tetris_vs_monitor.html`
+5. 重新插電，Pico W 會自動執行 `main.py`。Thonny 的 Shell 會顯示 `Wi-Fi TETRIS-PIC / tetris2026 -> http://192.168.4.1/`。
+
+### 15.3 使用
+
+1. 手機連 Wi‑Fi **`TETRIS-PIC`**，密碼 **`tetris2026`**（要改的話在 `main.py` 最上面）。手機可能提示「此網路無法連上網際網路」，選擇「保持連線」。
+2. 瀏覽器打開 **`http://192.168.4.1`**（任何瀏覽器都可以，不限 Chrome），右上角出現「Wi‑Fi 已連線（Pico W）」就成功了。
+3. 可以多支手機同時看。Pico W 板上的 LED 會隨著收到的資料閃爍，不閃代表 PIC 沒有送資料（檢查 TX 線和分壓）。
+
+### 15.4 寫報告時可以怎麼說
+
+- Pico W 是**顯示閘道**，不參與遊戲邏輯；PIC18F4520 仍然負責所有輸入、遊戲、AI 和週邊控制。
+- 資料流：PIC UART（115200 8N1）→ 電阻分壓（5 V → 3.0 V）→ Pico W UART0 → 用 Server‑Sent Events 把 base64 推給瀏覽器 → 網頁驗證 XOR 檢查碼後畫出盤面。
+- 加分角度：多了「無線多人觀看」、「異質系統整合」、「5 V／3.3 V 電位轉換」三點可以寫。
+- ⚠️ 課程規則 PDF 寫「目前不開放使用其他開發板」。如果助教已經同意，**請留下書面證據**（Moodle 公告或訊息截圖）。
 
