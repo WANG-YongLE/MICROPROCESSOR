@@ -12,7 +12,7 @@
 ;    RC7/RX   : UART RX (not used by the game, keep connected or open)
 ;    Timer0   : 1 ms interrupt, used for key debounce and gravity timing
 ;
-;  UART frame (fixed 208 bytes, little endian for score)
+;  UART frame (fixed 208 bytes, score is big endian: high byte first)
 ;    [0]      0xA5          start byte 1
 ;    [1]      0x5A          start byte 2
 ;    [2..201] board         10 columns x 20 rows
@@ -86,7 +86,7 @@ snap                    ; snapshot of act_flags in main loop
 frame_dirty             ; b0 = board changed, send a new frame
 ptype                   ; current piece type 0..6
 prot                    ; current rotation 0..3
-px                      ; piece box x position 0..6
+px                      ; piece box x position, signed (-2..9)
 py                      ; piece box y position 0..19
 chk_x                   ; collision test x
 chk_y                   ; collision test y
@@ -136,7 +136,6 @@ txbuf   EQU 0x200       ; 208 bytes : complete UART frame copy buffer
 ; High priority interrupt : Timer0 every 1 ms
 ;------------------------------------------------------------------------------
 HighInt:
-        push                            ; save W, STATUS, BSR
 
         bcf     INTCON,TMR0IF
         movlw   0xD8                    ; reload for 1.000 ms at 40 MHz
@@ -171,8 +170,7 @@ isr_scan:
         bsf     act_flags,6
 
 isr_done:
-        pop                             ; restore BSR, STATUS, W
-        retfie
+        retfie  FAST                    ; restore W, STATUS, BSR from the shadow registers
 
 ;------------------------------------------------------------------------------
 ; scan_keys : called every 10 ms from the Timer0 interrupt
@@ -397,8 +395,7 @@ col_hit:
 ;------------------------------------------------------------------------------
 move_left:
         movf    px,W
-        bz      move_left_ret           ; already at the left wall
-        addlw   0xFF                    ; px - 1
+        addlw   0xFF                    ; px - 1 (signed, collision checks the walls)
         movwf   chk_x
         movf    py,W
         movwf   chk_y
@@ -418,9 +415,6 @@ move_right:
         movf    px,W
         addlw   1
         movwf   chk_x
-        movlw   d'7'
-        cpfslt  chk_x                   ; skip if chk_x < 7
-        bra     move_right_ret          ; box is 4 wide, max x = 6
         movf    py,W
         movwf   chk_y
         movf    prot,W
@@ -456,9 +450,6 @@ rot_kick_loop:
         call    get_kick
         addwf   px,W
         movwf   chk_x
-        movlw   d'7'
-        cpfslt  chk_x                   ; skip if chk_x < 7
-        bra     rot_kick_next
         movf    py,W
         movwf   chk_y
         movf    new_rot,W
@@ -666,8 +657,14 @@ clear_done:
         movf    clear_cnt,W
         rrncf   WREG,W
         rrncf   WREG,W
+        andlw   0x3F                    ; rrncf rotates, drop the bits that came in at the top
         addlw   1
         movwf   level_num
+        movlw   d'10'                   ; maximum level 10
+        cpfsgt  level_num
+        bra     clear_level_ok
+        movwf   level_num
+clear_level_ok:
         ; every 4 clear events, gravity period -5 ticks (50 ms), minimum 10 ticks (100 ms)
         movf    clear_cnt,W
         andlw   0x03
@@ -962,7 +959,7 @@ main:
         bsf     INTCON,TMR0IE
 
         ; ---- UART : 115200 8N1, BRG16 = 1, BRGH = 1, SPBRG = 86 ----
-        movlw   0x28                    ; TXEN = 1, BRGH = 1
+        movlw   0x24                    ; TXEN = 1, BRGH = 1
         movwf   TXSTA
         movlw   0x90                    ; SPEN = 1, CREN = 1
         movwf   RCSTA

@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetris VS Monitor</title>
+<!--
+  tetris_vs_monitor.html
+  PC-side display for the two-player PIC18F4520 Tetris (firmware/tetris_vs_pic18f4520.asm).
+
+  One 212-byte UART frame per player, read through the Web Serial API:
+    [0..1] A5 5A   [2] player 0/1   [3..202] 10x20 board (0 empty, 1 locked, 2 active, 3 garbage)
+    [203..204] score (big-endian)  [205] lines  [206] level  [207] state (0 run, 1 pause, 2 over)
+    [208] flags (b0 AI, b1 winner, b2 under attack)  [209] pending garbage  [210] gravity x10 ms
+    [211] XOR of bytes 0..210
+
+  Open in Chrome or Edge, press "連線序列埠", pick the USB-TTL COM port.
+  "示範模式" runs the same rules and the same AI cost function as the firmware in JavaScript,
+  encodes real frames and feeds them through the same parser, so it works without hardware.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+:root{
+  --bg:#0d1117; --panel:#151b24; --panel2:#1b2330; --line:#2a3443; --fg:#e6edf3; --muted:#8b98a9;
+  --accent:#4fd1a5; --warn:#f2b84b; --bad:#f2705e; --p1:#4f8ef0; --p2:#f06a9e;
+  --f-num:"Chakra Petch","Segoe UI",sans-serif; --f-body:"Noto Sans TC","Microsoft JhengHei",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 50% -10%,#1a2433 0%,var(--bg) 60%);color:var(--fg);font-family:var(--f-body);font-size:15px}
+.app{max-width:1100px;margin:0 auto;padding:18px 16px 28px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.brand{font-family:var(--f-num);font-weight:700;letter-spacing:.12em;font-size:20px;margin-right:auto}
+.brand small{display:block;font-family:var(--f-body);font-weight:400;letter-spacing:0;font-size:12px;color:var(--muted)}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.status.on .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.status.demo .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#08251a;font-weight:700}
+button[aria-pressed="true"]{border-color:var(--warn);color:var(--warn)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.arena{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.arena{grid-template-columns:1fr}}
+.player{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;position:relative}
+.player.p2{grid-template-columns:1fr auto}
+.player.p2 .well{order:2}
+@media (max-width:420px){.player,.player.p2{grid-template-columns:1fr;justify-items:center}.player.p2 .well{order:0}}
+.player.hit{animation:hit .5s}
+@keyframes hit{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 2px var(--bad),0 0 30px rgba(242,112,94,.5)}}
+.well{position:relative;padding:6px;border-radius:10px;background:#0a0e14;border:1px solid var(--line)}
+canvas{display:block;border-radius:4px}
+.overlay{position:absolute;inset:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(13,17,23,.74);border-radius:4px;font-family:var(--f-num);font-weight:700;letter-spacing:.12em;font-size:24px;text-align:center}
+.overlay small{font-family:var(--f-body);font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted)}
+.overlay.win{color:var(--accent)} .overlay.lose{color:var(--bad)}
+.pop{position:absolute;left:0;right:0;top:40%;text-align:center;font-family:var(--f-num);font-weight:700;font-size:22px;letter-spacing:.08em;color:var(--warn);text-shadow:0 0 18px rgba(242,184,75,.6);pointer-events:none;opacity:0}
+.pop.show{animation:pop 900ms ease-out}
+@keyframes pop{0%{opacity:0;transform:translateY(10px) scale(.9)}15%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(-24px)}}
+
+.info{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ptitle{display:flex;align-items:center;gap:8px;font-family:var(--f-num);font-weight:700;letter-spacing:.1em}
+.ptitle .sw{width:10px;height:10px;border-radius:3px}
+.badge{font-family:var(--f-body);font-size:12px;font-weight:700;letter-spacing:0;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--muted)}
+.badge.ai{color:#08251a;background:var(--warn)}
+.label{font-size:12px;color:var(--muted);letter-spacing:.06em}
+.score{font-family:var(--f-num);font-weight:700;font-size:36px;line-height:1.05;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.big{font-family:var(--f-num);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:3px;background:var(--panel2);margin-top:5px;overflow:hidden}
+.meter span{display:block;height:100%;transition:width .2s}
+.meter.h span{background:linear-gradient(90deg,var(--accent),var(--warn),var(--bad))}
+.meter.g span{background:var(--bad)}
+.led{display:inline-block;width:12px;height:12px;border-radius:50%;background:#333;vertical-align:-1px;margin-left:4px}
+
+.bottom{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.bottom{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:4px 0;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td.v{text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+td.v.bad{color:var(--bad)}
+.hint{font-size:13px;color:var(--muted);line-height:1.7;margin:0}
+.hint b{color:var(--fg);font-weight:700}
+.err{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){.pop.show,.player.hit{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">TETRIS VS MONITOR<small>PIC18F4520 雙人對戰 ・ UART 115200 8N1</small></div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">未連線</span></div>
+    <button class="primary" id="btnConnect" type="button">連線序列埠</button>
+    <button id="btnDemo" type="button" aria-pressed="false">示範模式</button>
+    <button id="btnNoise" type="button" aria-pressed="false" title="示範模式下隨機破壞封包，展示檢查碼與重新同步">注入雜訊</button>
+  </header>
+
+  <div class="arena" id="arena"></div>
+
+  <div class="bottom">
+    <div class="card">
+      <div class="label" style="margin-bottom:6px">通訊狀態</div>
+      <table>
+        <tr><td>有效封包</td><td class="v" id="sFrames">0</td></tr>
+        <tr><td>每秒封包（P1 / P2）</td><td class="v" id="sRate">0 / 0</td></tr>
+        <tr><td>檢查碼錯誤</td><td class="v" id="sBad">0</td></tr>
+        <tr><td>丟棄位元組</td><td class="v" id="sDrop">0</td></tr>
+        <tr><td>距上一包</td><td class="v" id="sAge">—</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <p class="hint" id="hint">
+        <b>玩家 1</b>：RB0 左、RB1 右、RB2 加速、RB3 落底、RB4 旋轉<br>
+        <b>玩家 2</b>：RD0 左、RD1 右、RD2 加速、RD3 落底、RD4 旋轉<br>
+        <b>RB5</b> 暫停／繼續／重新開始；<b>RD5 / RD6</b> 切換玩家 1 / 2 的真人／AI<br>
+        <b>可變電阻</b>（AN0）調整下落速度；一次消 2／3／4 行送對手 1／2／4 行垃圾行。
+      </p>
+    </div>
+  </div>
+</div>
+
+<template id="tplPlayer">
+  <section class="player">
+    <div class="well">
+      <canvas aria-label="盤面"></canvas>
+      <div class="overlay"><span class="ovTitle">等待資料</span><small class="ovSub">按「連線序列埠」或「示範模式」</small></div>
+      <div class="pop"></div>
+    </div>
+    <div class="info">
+      <div class="ptitle"><span class="sw"></span><span class="pname"></span><span class="badge mode">真人</span></div>
+      <div><div class="label">SCORE</div><div class="score">0</div></div>
+      <div class="stats">
+        <div><div class="label">LINES</div><div class="big lines">0</div></div>
+        <div><div class="label">LEVEL</div><div class="big level">1</div></div>
+        <div><div class="label">下落間隔</div><div class="big speed">—</div></div>
+        <div><div class="label">警示燈</div><div class="big"><span class="ledtxt">—</span><span class="led"></span></div></div>
+      </div>
+      <div><div class="label">堆疊高度 <span class="hText">0 / 20</span></div><div class="meter h"><span class="hBar" style="width:0%"></span></div></div>
+      <div><div class="label">待收垃圾行 <span class="gText">0</span></div><div class="meter g"><span class="gBar" style="width:0%"></span></div></div>
+    </div>
+  </section>
+</template>
+
+<script>
+'use strict';
+/* ---------------- Protocol ---------------- */
+const W = 10, H = 20, FRAME = 212, H0 = 0xA5, H1 = 0x5A;
+function xorSum(buf, start, n){ let s = 0; for (let i = 0; i < n; i++) s ^= buf[start + i]; return s; }
+
+class FrameParser {
+  constructor(){ this.buf = new Uint8Array(16384); this.len = 0; this.stats = { frames:0, bad:0, dropped:0 }; }
+  drop(n){ this.buf.copyWithin(0, n, this.len); this.len -= n; }
+  feed(bytes){
+    if (this.len + bytes.length > this.buf.length) {
+      const keep = Math.min(this.len, 1024);
+      this.stats.dropped += this.len - keep; this.drop(this.len - keep);
+      if (bytes.length > this.buf.length - this.len) bytes = bytes.subarray(bytes.length - (this.buf.length - this.len));
+    }
+    this.buf.set(bytes, this.len); this.len += bytes.length;
+    const out = [];
+    for (;;) {
+      let s = 0;
+      while (s + 1 < this.len && !(this.buf[s] === H0 && this.buf[s + 1] === H1)) s++;
+      if (s + 1 >= this.len && this.buf[s] !== H0) s = this.len;
+      if (s > 0) { this.stats.dropped += s; this.drop(s); }
+      if (this.len < FRAME) break;
+      const b = this.buf;
+      if (b[2] <= 1 && xorSum(b, 0, FRAME - 1) === b[FRAME - 1]) {
+        out.push({ p:b[2], board:b.slice(3, 203), score:(b[203] << 8) | b[204], lines:b[205], level:b[206],
+                   state:b[207], ai:!!(b[208] & 1), winner:!!(b[208] & 2), attacked:!!(b[208] & 4),
+                   gpend:b[209], grav:b[210] });
+        this.stats.frames++; this.drop(FRAME);
+      } else { this.stats.bad++; this.stats.dropped++; this.drop(1); }
+    }
+    return out;
+  }
+}
+
+function encodeFrame(p, g, state, winner){
+  const f = new Uint8Array(FRAME);
+  f[0] = H0; f[1] = H1; f[2] = p;
+  const b = g.board.slice();
+  if (state !== 2 && g.piece) for (const [x, y] of cellsOf(g.piece)) if (y >= 0) b[y * W + x] = 2;
+  f.set(b, 3);
+  const sc = Math.min(g.score, 65535);
+  f[203] = sc >> 8; f[204] = sc & 255; f[205] = g.lines & 255; f[206] = g.level; f[207] = state;
+  f[208] = (g.ai ? 1 : 0) | (winner ? 2 : 0) | (g.atk > 0 ? 4 : 0);
+  f[209] = g.gpend; f[210] = g.grav;
+  f[211] = xorSum(f, 0, FRAME - 1);
+  return f;
+}
+
+/* ---------------- Pieces (same table order as the firmware: I O T S Z J L) ---------------- */
+const KEYS = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+const MASKS = [
+  [[0,15,0,0],[4,4,4,4],[0,0,15,0],[2,2,2,2]], [[6,6,0,0],[6,6,0,0],[6,6,0,0],[6,6,0,0]],
+  [[2,7,0,0],[4,12,4,0],[0,0,14,4],[0,2,3,2]], [[6,3,0,0],[4,12,8,0],[0,0,12,6],[0,1,3,2]],
+  [[3,6,0,0],[8,12,4,0],[0,0,6,12],[0,2,3,1]], [[1,7,0,0],[12,4,4,0],[0,0,14,8],[0,2,2,3]],
+  [[4,7,0,0],[4,4,12,0],[0,0,14,2],[0,3,2,2]] ];
+const ROTS = MASKS.map(rots => rots.map(rows => { const c = []; rows.forEach((m, y) => { for (let x = 0; x < 4; x++) if (m >> x & 1) c.push([x, y]); }); return c; }));
+const COLORS = { I:'#3ec7e0', O:'#f2c94c', T:'#b07cf0', S:'#5ad17a', Z:'#f06a5e', J:'#4f8ef0', L:'#f29b4b', G:'#6b7787', X:'#4a5361' };
+function norm(cells){ const mx = Math.min(...cells.map(c => c[0])), my = Math.min(...cells.map(c => c[1]));
+  return cells.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); }
+const keyOf = cells => norm(cells).map(c => c.join(',')).join(';');
+const SHAPE_LOOKUP = {};
+ROTS.forEach((rots, t) => rots.forEach(c => { SHAPE_LOOKUP[keyOf(c)] = KEYS[t]; }));
+
+/* ---------------- Per-player view with colour tracking ---------------- */
+const isFixed = v => v === 1 || v === 3;
+function activeCells(board){ const a = []; for (let i = 0; i < W * H; i++) if (board[i] === 2) a.push([i % W, (i / W) | 0]); return a; }
+
+class PlayerView {
+  constructor(idx){
+    this.idx = idx; this.prev = null; this.colors = new Array(W * H).fill(null); this.activeType = null;
+    this.flash = null; this.times = [];
+    const el = document.getElementById('tplPlayer').content.firstElementChild.cloneNode(true);
+    el.classList.add('p' + (idx + 1));
+    el.querySelector('.pname').textContent = 'PLAYER ' + (idx + 1);
+    el.querySelector('.sw').style.background = idx ? 'var(--p2)' : 'var(--p1)';
+    document.getElementById('arena').appendChild(el);
+    this.el = el; this.q = s => el.querySelector(s);
+    this.cv = this.q('canvas'); this.ctx = this.cv.getContext('2d'); this.cell = 24;
+  }
+  reset(){ this.prev = null; this.colors.fill(null); this.times = []; this.draw(); }
+  // Rebuild the colours of locked cells: previous active piece drops and locks, full rows go,
+  // optional garbage rows push everything up. Anything that does not match falls back to grey.
+  track(fr){
+    const prev = this.prev, b = fr.board, act = activeCells(b);
+    this.activeType = act.length === 4 ? (SHAPE_LOOKUP[keyOf(act)] || null) : null;
+    if (!prev) { this.colors = Array.from(b, v => v === 1 ? 'G' : v === 3 ? 'X' : null); return; }
+    const pf = Array.from(prev.board, isFixed), nf = Array.from(b, isFixed);
+    if (pf.every((v, i) => v === nf[i])) return;
+    const pAct = activeCells(prev.board), pType = pAct.length === 4 ? SHAPE_LOOKUP[keyOf(pAct)] : null;
+    let occ = pf.slice(), col = pf.map((v, i) => v ? this.colors[i] : null);
+    if (pAct.length) {
+      let d = 0; const free = dd => pAct.every(([x, y]) => y + dd < H && !pf[(y + dd) * W + x]);
+      while (free(d + 1)) d++;
+      for (const [x, y] of pAct) { occ[(y + d) * W + x] = true; col[(y + d) * W + x] = pType || 'G'; }
+    }
+    const ko = [], kc = [];
+    for (let r = H - 1; r >= 0; r--) {
+      const row = occ.slice(r * W, r * W + W);
+      if (row.every(Boolean)) continue;
+      ko.unshift(...row); kc.unshift(...col.slice(r * W, r * W + W));
+    }
+    while (ko.length < W * H) { ko.unshift(...new Array(W).fill(false)); kc.unshift(...new Array(W).fill(null)); }
+    for (let k = 0; k <= 10; k++) {                 // k garbage rows pushed in from the bottom
+      let ok = true;
+      for (let i = 0; i < W * (H - k) && ok; i++) if (ko[i + k * W] !== nf[i]) ok = false;
+      for (let i = W * (H - k); i < W * H && ok; i++) if (nf[i] && b[i] !== 3) ok = false;
+      if (ok) {
+        const c = kc.slice(k * W).concat(new Array(k * W).fill(null));
+        this.colors = Array.from(b, (v, i) => v === 3 ? 'X' : v === 1 ? (c[i] || 'G') : null);
+        return;
+      }
+    }
+    this.colors = Array.from(b, (v, i) => v === 3 ? 'X' : v === 1 ? (this.colors[i] && pf[i] ? this.colors[i] : 'G') : null);
+  }
+  size(cell){
+    this.cell = cell; const dpr = window.devicePixelRatio || 1;
+    this.cv.style.width = cell * W + 'px'; this.cv.style.height = cell * H + 'px';
+    this.cv.width = cell * W * dpr; this.cv.height = cell * H * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); this.draw();
+  }
+  block(x, y, color){
+    const c = this.ctx, s = this.cell, px = x * s, py = y * s;
+    const g = c.createLinearGradient(px, py, px, py + s);
+    g.addColorStop(0, shade(color, 40)); g.addColorStop(1, shade(color, -30));
+    c.fillStyle = g; c.beginPath(); c.roundRect(px + 1.5, py + 1.5, s - 3, s - 3, Math.max(2, s * .14)); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(px + 4, py + 3.5, s - 8, Math.max(2, s * .1));
+  }
+  draw(){
+    const c = this.ctx, s = this.cell;
+    c.fillStyle = '#0a0e14'; c.fillRect(0, 0, s * W, s * H);
+    c.strokeStyle = 'rgba(255,255,255,.045)'; c.lineWidth = 1;
+    for (let x = 1; x < W; x++) { c.beginPath(); c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, H * s); c.stroke(); }
+    for (let y = 1; y < H; y++) { c.beginPath(); c.moveTo(0, y * s + .5); c.lineTo(W * s, y * s + .5); c.stroke(); }
+    const fr = this.prev; if (!fr) return;
+    const b = fr.board;
+    for (let i = 0; i < W * H; i++) if (isFixed(b[i])) this.block(i % W, (i / W) | 0, COLORS[this.colors[i] || 'G']);
+    const act = activeCells(b);
+    if (act.length && fr.state !== 2) {
+      const color = COLORS[this.activeType || 'G'];
+      let d = 0; const free = dd => act.every(([x, y]) => y + dd < H && !isFixed(b[(y + dd) * W + x]));
+      while (free(d + 1)) d++;
+      if (d > 0) { c.strokeStyle = color; c.globalAlpha = .55; c.lineWidth = 2;
+        for (const [x, y] of act) { c.beginPath(); c.roundRect(x * s + 3, (y + d) * s + 3, s - 6, s - 6, 3); c.stroke(); }
+        c.globalAlpha = 1; }
+      for (const [x, y] of act) this.block(x, y, color);
+    }
+    if (this.flash) {
+      const t = (performance.now() - this.flash) / 300;
+      if (t < 1) { c.fillStyle = `rgba(255,255,255,${.35 * (1 - t)})`; c.fillRect(0, 0, s * W, s * H); requestAnimationFrame(() => this.draw()); }
+      else this.flash = null;
+    }
+  }
+  onFrame(fr){
+    const prev = this.prev;
+    this.track(fr); this.prev = fr;
+    const now = performance.now(); this.times.push(now);
+    const n = prev ? (fr.lines - prev.lines + 256) & 255 : 0;
+    if (n > 0 && n <= 4) { this.flash = now; this.pop(['', 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS!'][n] + (n >= 2 ? `  → ${[0, 0, 1, 2, 4][n]} 行攻擊` : '')); }
+    if (prev && fr.gpend > prev.gpend) { this.el.classList.remove('hit'); void this.el.offsetWidth; this.el.classList.add('hit'); }
+    this.q('.score').textContent = fr.score.toLocaleString('en-US');
+    this.q('.lines').textContent = fr.lines; this.q('.level').textContent = fr.level;
+    this.q('.speed').textContent = fr.grav * 10 + ' ms';
+    const m = this.q('.mode'); m.textContent = fr.ai ? 'AI 代打' : '真人'; m.classList.toggle('ai', fr.ai);
+    let top = H; for (let i = 0; i < W * H; i++) if (isFixed(fr.board[i])) { top = (i / W) | 0; break; }
+    const h = H - top; this.q('.hText').textContent = `${h} / ${H}`; this.q('.hBar').style.width = (h / H * 100) + '%';
+    this.q('.gText').textContent = fr.gpend; this.q('.gBar').style.width = Math.min(100, fr.gpend * 10) + '%';
+    // Mirror of the firmware LED rules, so the page explains what the LED is doing.
+    let led = '呼吸', ledc = 'var(--accent)';
+    if (fr.state === 2) { led = fr.winner ? '勝利閃爍' : '熄滅'; ledc = fr.winner ? 'var(--accent)' : '#333'; }
+    else if (fr.state === 1) { led = '微亮'; ledc = '#556'; }
+    else if (fr.attacked) { led = '被攻擊急閃'; ledc = 'var(--bad)'; }
+    else if (h >= 12) { led = '危險閃爍'; ledc = 'var(--warn)'; }
+    this.q('.ledtxt').textContent = led; this.q('.led').style.background = ledc;
+    const ov = this.q('.overlay'); ov.classList.remove('win', 'lose');
+    if (fr.state === 1) { ov.hidden = false; this.q('.ovTitle').textContent = 'PAUSE'; this.q('.ovSub').textContent = '按 RB5 繼續'; }
+    else if (fr.state === 2) { ov.hidden = false; ov.classList.add(fr.winner ? 'win' : 'lose');
+      this.q('.ovTitle').textContent = fr.winner ? 'WIN' : 'LOSE'; this.q('.ovSub').textContent = '按 RB5 重新開始'; }
+    else ov.hidden = true;
+    this.draw();
+  }
+  pop(t){ const p = this.q('.pop'); p.textContent = t; p.classList.remove('show'); void p.offsetWidth; p.classList.add('show'); }
+}
+function shade(hex, amt){ const n = parseInt(hex.slice(1), 16); const c = s => Math.max(0, Math.min(255, ((n >> s) & 255) + amt));
+  return `rgb(${c(16)},${c(8)},${c(0)})`; }
+
+const views = [new PlayerView(0), new PlayerView(1)];
+function sizeAll(){
+  const narrow = window.innerWidth < 760;
+  const byH = Math.floor((window.innerHeight - 230) / H), byW = Math.floor((narrow ? window.innerWidth - 220 : window.innerWidth / 2 - 230) / W);
+  const cell = Math.max(12, Math.min(30, byH, Math.max(byW, 14)));
+  views.forEach(v => v.size(cell));
+}
+
+/* ---------------- Stats ---------------- */
+const $ = id => document.getElementById(id);
+let parser = new FrameParser(), lastFrameAt = 0;
+function feed(bytes){ for (const fr of parser.feed(bytes)) { views[fr.p].onFrame(fr); lastFrameAt = performance.now(); } }
+setInterval(() => {
+  const now = performance.now();
+  views.forEach(v => { v.times = v.times.filter(t => now - t < 1000); });
+  const s = parser.stats;
+  $('sFrames').textContent = s.frames; $('sRate').textContent = `${views[0].times.length} / ${views[1].times.length}`;
+  $('sBad').textContent = s.bad; $('sBad').classList.toggle('bad', s.bad > 0);
+  $('sDrop').textContent = s.dropped;
+  $('sAge').textContent = lastFrameAt ? Math.round(now - lastFrameAt) + ' ms' : '—';
+}, 250);
+function setStatus(kind, text){ $('status').className = 'status ' + kind; $('statusText').textContent = text; }
+function resetView(){ parser = new FrameParser(); lastFrameAt = 0; views.forEach(v => v.reset()); }
+
+/* ---------------- Web Serial ---------------- */
+let port = null, reader = null;
+async function connect(){
+  if (!('serial' in navigator)) { $('hint').innerHTML = '<span class="err">這個瀏覽器不支援 Web Serial。</span>請用 Chrome 或 Edge 開啟本檔。'; return; }
+  if (port) { await disconnect(); return; }
+  stopDemo();
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200, dataBits: 8, parity: 'none', stopBits: 1, bufferSize: 8192 });
+  } catch (e) { port = null; if (e.name !== 'NotFoundError') $('hint').innerHTML = `<span class="err">無法開啟序列埠：${e.message}</span><br>確認沒有其他程式（例如 MPLAB 或另一個瀏覽器分頁）正在使用這個 COM 埠。`; return; }
+  resetView(); setStatus('on', '已連線 115200'); $('btnConnect').textContent = '中斷連線';
+  views.forEach(v => { v.q('.ovTitle').textContent = '等待資料'; v.q('.ovSub').textContent = '已連線，等待 PIC 傳送封包'; });
+  readLoop();
+}
+async function readLoop(){
+  while (port && port.readable) {
+    reader = port.readable.getReader();
+    try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) feed(value); } }
+    catch (e) { /* framing error or unplugged */ }
+    finally { reader.releaseLock(); reader = null; }
+  }
+}
+async function disconnect(){
+  const p = port; port = null;
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (p) await p.close(); } catch (e) {}
+  setStatus('', '未連線'); $('btnConnect').textContent = '連線序列埠';
+}
+if ('serial' in navigator) navigator.serial.addEventListener('disconnect', e => { if (e.target === port) disconnect(); });
+
+/* ---------------- Demo: same rules and AI as the firmware ---------------- */
+const demo = { timer:null, noise:false, knob:128 };
+function cellsOf(p){ return ROTS[p.t][p.r].map(([x, y]) => [x + p.x, y + p.y]); }
+function fits(board, p){ return cellsOf(p).every(([x, y]) => x >= 0 && x < W && y < H && !board[y * W + x]); }
+function newPlayer(ai, seed){ return { board:new Uint8Array(W * H), score:0, lines:0, clears:0, level:1, piece:null, bag:0, rng:seed, gpend:0, ai, target:null, atk:0, grav:60, gcnt:60 }; }
+function rnd(g){ for (let i = 0; i < 8; i++) { const out = g.rng & 1; g.rng >>>= 1; if (out) g.rng ^= 0xB400; } return g.rng & 255; }
+function cost(board){
+  const full = []; for (let y = 0; y < H; y++) { let f = true; for (let x = 0; x < W; x++) if (!board[y * W + x]) { f = false; break; } full.push(f); }
+  const nfull = full.filter(Boolean).length; let agg = 0, holes = 0, bump = 0, prev = 0;
+  for (let x = 0; x < W; x++) {
+    let remain = H - nfull, colh = 0;
+    for (let y = 0; y < H; y++) { if (full[y]) continue; if (board[y * W + x]) { if (!colh) colh = remain; } else if (colh) holes++; remain--; }
+    agg += colh; if (x) bump += Math.abs(colh - prev); prev = colh;
+  }
+  return 51 * agg + 36 * holes + 18 * bump + 76 * (4 - nfull);
+}
+function plan(g){
+  let best = { c:Infinity, r:g.piece.r, x:g.piece.x };
+  for (let r = 0; r < 4; r++) for (let x = -2; x < W; x++) {
+    const p = { ...g.piece, r, x }; if (!fits(g.board, p)) continue;
+    while (fits(g.board, { ...p, y:p.y + 1 })) p.y++;
+    const b = g.board.slice(); for (const [cx, cy] of cellsOf(p)) b[cy * W + cx] = 1;
+    const c = cost(b); if (c < best.c) best = { c, r, x };
+  }
+  g.target = best;
+}
+const D = { g:[null, null], state:0, loser:0, seed:0x5A, tick:0, overAt:0 };
+function dReset(){
+  D.seed = (D.seed + 0x2F + ((Math.random() * 256) | 0)) & 255;
+  D.g = [newPlayer(true, (0xA7 << 8) | D.seed), newPlayer(true, (0xA7 << 8) | (D.seed ^ 0x55))];
+  D.state = 0; D.loser = 0; D.g.forEach(spawn);
+}
+function lose(i){ if (!D.loser) D.loser = i + 1; D.state = 2; D.overAt = D.tick; }
+function spawn(g){
+  if (g.bag === 0x7F) g.bag = 0;
+  let t; do { t = rnd(g) & 7; } while (t === 7 || (g.bag >> t & 1)); g.bag |= 1 << t;
+  g.piece = { t, r:0, x:3, y:0 }; g.target = null;
+  if (!fits(g.board, g.piece)) lose(D.g.indexOf(g));
+}
+function lockPiece(i){
+  const g = D.g[i], o = D.g[1 - i];
+  for (const [x, y] of cellsOf(g.piece)) g.board[y * W + x] = 1;
+  let n = 0;
+  for (let y = H - 1; y >= 0; y--) { let f = true; for (let x = 0; x < W; x++) if (!g.board[y * W + x]) { f = false; break; }
+    if (f) { g.board.copyWithin(W, 0, y * W); g.board.fill(0, 0, W); n++; y++; } }
+  if (n) { g.clears = Math.min(255, g.clears + 1); g.level = Math.min(10, (g.clears >> 2) + 1); g.lines += n; g.score += [0, 100, 300, 500, 800][n]; }
+  let send = [0, 0, 1, 2, 4][n];
+  if (send && g.gpend) { const c = Math.min(send, g.gpend); send -= c; g.gpend -= c; }
+  if (send) { o.gpend = Math.min(10, o.gpend + send); o.atk = 100; }
+  if (g.gpend) {
+    const k = g.gpend; g.gpend = 0;
+    if (g.board.subarray(0, k * W).some(Boolean)) { lose(i); return; }
+    g.board.copyWithin(0, k * W);
+    for (let r = H - k; r < H; r++) { let h; do { h = rnd(g) & 15; } while (h >= 10); for (let x = 0; x < W; x++) g.board[r * W + x] = x === h ? 0 : 3; }
+  }
+  spawn(g);
+}
+function tryMove(g, p){ if (fits(g.board, p)) { g.piece = p; return true; } return false; }
+function hardDrop(i){ const g = D.g[i]; while (fits(g.board, { ...g.piece, y:g.piece.y + 1 })) g.piece.y++; lockPiece(i); }
+function rotate(g){
+  if (g.piece.t === 1) return false;
+  for (const k of [0, -1, 1, -2, 2]) if (tryMove(g, { ...g.piece, r:(g.piece.r + 1) & 3, x:g.piece.x + k })) return true;
+  return false;
+}
+function aiStep(i){
+  const g = D.g[i], t = g.target; if (!t) return;
+  if (g.piece.r !== t.r) { if (!rotate(g)) hardDrop(i); return; }
+  if (g.piece.x !== t.x) { if (!tryMove(g, { ...g.piece, x:g.piece.x + Math.sign(t.x - g.piece.x) })) hardDrop(i); return; }
+  hardDrop(i);
+}
+function demoTick(){                                      // one call = 10 ms of firmware time
+  D.tick++;
+  if (D.state === 2) { if (D.tick - D.overAt > 400) dReset(); }
+  else {
+    const base = 60 - ((demo.knob * 50) >> 8);
+    D.g.forEach((g, i) => {
+      if (D.state) return;
+      g.grav = Math.max(10, base - 5 * (g.level - 1));
+      if (g.atk) g.atk--;
+      if (!g.target) plan(g);
+      if (D.tick % 5 === 0) aiStep(i);
+      if (D.state) return;
+      if (--g.gcnt <= 0) { g.gcnt = g.grav; if (fits(g.board, { ...g.piece, y:g.piece.y + 1 })) g.piece.y++; else lockPiece(i); }
+    });
+  }
+  if (D.tick % 4 === 0) D.g.forEach((g, i) => emit(encodeFrame(i, g, D.state, D.state === 2 && D.loser !== i + 1)));
+}
+function emit(f){
+  if (demo.noise && Math.random() < .2) {
+    f = f.slice();
+    if (Math.random() < .5) f[3 + ((Math.random() * 200) | 0)] ^= 0x40;
+    else feed(new Uint8Array(1 + ((Math.random() * 5) | 0)).map(() => (Math.random() * 256) | 0));
+  }
+  for (let i = 0; i < f.length; i += 64) feed(f.subarray(i, i + 64));
+}
+function startDemo(){
+  if (port) disconnect();
+  resetView(); dReset();
+  demo.timer = setInterval(() => { for (let k = 0; k < 2; k++) demoTick(); }, 20);
+  setStatus('demo', '示範模式：AI 對 AI'); $('btnDemo').setAttribute('aria-pressed', 'true'); $('btnDemo').textContent = '停止示範';
+}
+function stopDemo(){
+  if (!demo.timer) return;
+  clearInterval(demo.timer); demo.timer = null;
+  setStatus('', '未連線'); $('btnDemo').setAttribute('aria-pressed', 'false'); $('btnDemo').textContent = '示範模式';
+}
+
+$('btnConnect').addEventListener('click', connect);
+$('btnDemo').addEventListener('click', () => demo.timer ? stopDemo() : startDemo());
+$('btnNoise').addEventListener('click', () => { demo.noise = !demo.noise; $('btnNoise').setAttribute('aria-pressed', String(demo.noise)); });
+window.addEventListener('resize', sizeAll);
+sizeAll();
+if (!('serial' in navigator)) $('hint').insertAdjacentHTML('afterbegin', '<span class="err">這個瀏覽器不支援 Web Serial，只能使用示範模式。</span><br>');
+if (location.hash === '#demo') startDemo();
+</script>
+</body>
+</html>
