@@ -1449,7 +1449,9 @@ ai_step:
 ai_move:
         movf    c_px,W
         xorwf   c_ai_x,W
-        bz      hard_drop
+        bnz     ai_shift                ; hard_drop is out of bz range
+        bra     hard_drop
+ai_shift:
         movf    c_px,W
         subwf   c_ai_x,W                ; target - x
         btfsc   WREG,7
