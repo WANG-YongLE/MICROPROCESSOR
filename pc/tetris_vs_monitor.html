@@ -8,20 +8,18 @@
   tetris_vs_monitor.html
   PC-side display for the two-player PIC18F4520 Tetris (firmware/tetris_vs_pic18f4520.asm).
 
-  One 212-byte UART frame per player, read through the Web Serial API, or over Wi-Fi when this
-  page is served by the Pico W bridge (pico/main.py: Server-Sent Events at /events, base64 chunks):
+  One 212-byte UART frame per player, read through the Web Serial API:
     [0..1] A5 5A   [2] player 0/1   [3..202] 10x20 board (0 empty, 1 locked, 2 active, 3 garbage)
     [203..204] score (big-endian)  [205] lines  [206] level  [207] state (0 run, 1 pause, 2 over)
     [208] flags (b0 AI, b1 winner, b2 under attack)  [209] pending garbage  [210] gravity x10 ms
     [211] XOR of bytes 0..210
 
   Open in Chrome or Edge, press "連線序列埠", pick the USB-TTL COM port.
-  Or join the Pico W hotspot and open http://192.168.4.1 on any phone browser (connects by itself).
   "示範模式" runs the same rules and the same AI cost function as the firmware in JavaScript,
   encodes real frames and feeds them through the same parser, so it works without hardware.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<!-- non-blocking: the Pico W hotspot has no internet, the page must not wait for the fonts -->
+<!-- non-blocking: the page must still open offline, without waiting for the fonts -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+TC:wght@400;700&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{
@@ -489,7 +487,6 @@ function emit(f){
 }
 function startDemo(){
   if (port) disconnect();
-  wifiStop();
   resetView(); dReset();
   demo.timer = setInterval(() => { for (let k = 0; k < 2; k++) demoTick(); }, 20);
   setStatus('demo', '示範模式：AI 對 AI'); $('btnDemo').setAttribute('aria-pressed', 'true'); $('btnDemo').textContent = '停止示範';
@@ -498,32 +495,14 @@ function stopDemo(){
   if (!demo.timer) return;
   clearInterval(demo.timer); demo.timer = null;
   setStatus('', '未連線'); $('btnDemo').setAttribute('aria-pressed', 'false'); $('btnDemo').textContent = '示範模式';
-  if (WIFI) wifiStart();
 }
-
-/* ---------------- Wi-Fi: page served by the Pico W bridge ---------------- */
-const WIFI = location.protocol === 'http:' || location.protocol === 'https:';
-let es = null;
-function wifiStart(){
-  resetView(); setStatus('', 'Wi‑Fi 連線中…');
-  es = new EventSource('events');
-  es.onopen = () => setStatus('on', 'Wi‑Fi 已連線（Pico W）');
-  es.onerror = () => setStatus('', 'Wi‑Fi 重新連線中…');
-  es.onmessage = e => {
-    const s = atob(e.data.trim()), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    feed(u);
-  };
-}
-function wifiStop(){ if (es) { es.close(); es = null; } }
 
 $('btnConnect').addEventListener('click', connect);
 $('btnDemo').addEventListener('click', () => demo.timer ? stopDemo() : startDemo());
 $('btnNoise').addEventListener('click', () => { demo.noise = !demo.noise; $('btnNoise').setAttribute('aria-pressed', String(demo.noise)); });
 window.addEventListener('resize', sizeAll);
 sizeAll();
-if (WIFI) { $('btnConnect').hidden = true; wifiStart(); }
-else if (!('serial' in navigator)) $('hint').insertAdjacentHTML('afterbegin', '<span class="err">這個瀏覽器不支援 Web Serial，只能使用示範模式。</span><br>');
+if (!('serial' in navigator)) $('hint').insertAdjacentHTML('afterbegin', '<span class="err">這個瀏覽器不支援 Web Serial，只能使用示範模式。</span><br>');
 if (location.hash === '#demo') startDemo();
 </script>
 </body>
