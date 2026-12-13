@@ -249,6 +249,7 @@ project/
 ├─ firmware/
 │  ├─ tetris_pic18f4520.asm        單人版（備用）
 │  ├─ tetris_vs_pic18f4520.asm     進階版：雙人＋AI＋ADC＋PWM
+│  ├─ tetris_vs.c                  進階版的 C 版（XC8，功能和封包完全相同，見 14.2）
 │  └─ hw_test.c                    硬體測試（XC8，不含遊戲，見 14.8）
 ├─ hardware/
 │  ├─ 電路圖.png / .svg             單人版
@@ -288,6 +289,12 @@ project/
 5. 按 **Build（鎚子）**，Output 視窗要看到 `BUILD SUCCESSFUL`。如果有錯誤，把錯誤訊息貼給負責韌體的人。
 6. PICkit 接 ICSP 五支腳（MCLR、+5V、GND、PGD＝RB7、PGC＝RB6），按 **Make and Program Device**。
 7. 燒完後拔掉 PICkit（或在 Properties 把 PICkit 供電關掉），改用外部 5 V 供電，重新上電一次（`MCLRE=OFF`，沒有 MCLR 復位）。
+
+**C 版（`firmware/tetris_vs.c`）**：和 asm 版功能、規則、AI、UART 封包完全一樣，網頁不用改，兩個版本擇一燒錄即可。
+- 建專案時 Compiler 選 **XC8**，加入 `tetris_vs.c`；Properties → XC8 Compiler → Optimizations 選 **-O2**（AI 每顆方塊要試 48 個位置，太慢會拖到按鍵）。
+- **專案路徑不能有中文**（XC8 會找不到檔案），請把 `.c` 複製到英文路徑的專案資料夾。
+- 驗證：asm 版與 C 版固定同一個亂數種子，在 MPLAB 模擬器（MDB）跑 AI 對 AI，比對 UART 封包裡每次落定後的盤面、分數、消行數、待收垃圾行：打到等級 8、各消 31 行（約 80 個狀態，含互丟垃圾行）兩邊完全相同。
+- 速度：AI 規劃一顆方塊 asm 約 41.6 ms、C（-O2）約 61.5 ms。規劃期間按鍵、重力、UART 都由中斷處理，不會漏鍵。
 
 ### 14.3 開網頁
 
