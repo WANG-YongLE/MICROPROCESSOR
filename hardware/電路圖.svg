@@ -42,11 +42,11 @@
 <rect x="0" y="0" width="1800" height="1400" fill="#ffffff"/>
 <rect x="12" y="12" width="1776" height="1376" fill="none" stroke="#dbeafe" stroke-width="2"/>
 <text x="900" y="55" class="title" text-anchor="middle">PIC18F4520 俄羅斯方塊 UART 電路圖</text>
-<text x="900" y="85" class="subtitle" text-anchor="middle">6 按鈕輸入 · 10 MHz 晶振 + HSPLL（40 MHz）· UART 115200 8N1 · 5 V 供電</text>
+<text x="900" y="85" class="subtitle" text-anchor="middle">6 按鈕輸入 · 內建 8 MHz ×4 PLL（32 MHz）· UART 115200 8N1 · 5 V 供電</text>
 <rect x="620" y="150" width="360" height="760" rx="12" class="pic-body"/>
 <rect x="620" y="150" width="360" height="72" rx="12" class="pic-head"/>
 <text x="800" y="183" class="block-title" text-anchor="middle">U1  PIC18F4520-I/P</text>
-<text x="800" y="207" class="small" text-anchor="middle">DIP-40  ·  40 MHz（HSPLL）</text>
+<text x="800" y="207" class="small" text-anchor="middle">DIP-40  ·  32 MHz（內建振盪器）</text>
 <line x1="570" y1="250" x2="620" y2="250" class="stub"/>
 <text x="612" y="246" class="pinum used" text-anchor="end">1</text>
 <text x="636" y="254" class="pin used" text-anchor="start">MCLR/VPP</text>
@@ -84,11 +84,11 @@
 <text x="612" y="576" class="pinum used" text-anchor="end">12</text>
 <text x="636" y="584" class="pin used" text-anchor="start">VSS</text>
 <line x1="570" y1="610" x2="620" y2="610" class="stub"/>
-<text x="612" y="606" class="pinum used" text-anchor="end">13</text>
-<text x="636" y="614" class="pin used" text-anchor="start">OSC1/RA7</text>
+<text x="612" y="606" class="pinum" text-anchor="end">13</text>
+<text x="636" y="614" class="pin" text-anchor="start">OSC1/RA7 (NC)</text>
 <line x1="570" y1="640" x2="620" y2="640" class="stub"/>
-<text x="612" y="636" class="pinum used" text-anchor="end">14</text>
-<text x="636" y="644" class="pin used" text-anchor="start">OSC2/RA6</text>
+<text x="612" y="636" class="pinum" text-anchor="end">14</text>
+<text x="636" y="644" class="pin" text-anchor="start">OSC2/RA6 (NC)</text>
 <line x1="570" y1="670" x2="620" y2="670" class="stub"/>
 <text x="612" y="666" class="pinum" text-anchor="end">15</text>
 <text x="636" y="674" class="pin" text-anchor="start">RC0</text>
@@ -167,25 +167,11 @@
 <line x1="980" y1="820" x2="1030" y2="820" class="stub"/>
 <text x="988" y="816" class="pinum" text-anchor="start">21</text>
 <text x="964" y="824" class="pin" text-anchor="end">RD2</text>
-<line x1="570" y1="250" x2="470" y2="250" class="wire"/>
-<circle cx="470" cy="250" r="3" class="node"/>
-<path d="M 470 190 V 175 M 465 181 L 470 170 L 475 181" class="power"/>
-<text x="470" y="164" class="pwr-label" text-anchor="middle">+5V</text>
-<line x1="470" y1="190" x2="470" y2="201" class="wire"/>
-<rect x="463" y="201" width="14" height="34" rx="2" class="res"/>
-<line x1="470" y1="235" x2="470" y2="246" class="wire"/>
-<text x="486" y="222" class="tiny" text-anchor="start">R1  10k</text>
-<line x1="470" y1="246" x2="470" y2="250" class="wire"/>
-<path d="M 470 250 V 272" class="wire"/>
-<line x1="470" y1="272" x2="470" y2="287" class="wire"/>
-<line x1="459" y1="287" x2="481" y2="287" class="cap"/>
-<line x1="459" y1="297" x2="481" y2="297" class="cap"/>
-<line x1="470" y1="297" x2="470" y2="312" class="wire"/>
-<text x="488" y="296" class="tiny" text-anchor="start">C1  100nF</text>
-<line x1="470" y1="312" x2="470" y2="326" class="wire"/>
-<path d="M 470 326 V 334 M 457 334 H 483 M 462 341 H 478 M 467 348 H 473" class="gnd"/>
-<text x="120" y="360" class="note" text-anchor="start">MCLR：10k 上拉、100nF 去耦</text>
-<text x="120" y="378" class="note" text-anchor="start">低電位復位（ICSP 亦接 MCLR）</text>
+<line x1="570" y1="250" x2="540" y2="250" class="wire"/>
+<rect x="486" y="236" width="54" height="20" rx="4" class="netbox"/>
+<text x="513" y="250" class="net" text-anchor="middle">MCLR</text>
+<text x="120" y="360" class="note" text-anchor="start">MCLRE=OFF：pin 1 不接 10k/100nF</text>
+<text x="120" y="378" class="note" text-anchor="start">只接 ICSP VPP（燒錄用）</text>
 <line x1="570" y1="550" x2="520" y2="550" class="wire"/>
 <path d="M 520 550 V 535 M 515 541 L 520 530 L 525 541" class="power"/>
 <text x="520" y="524" class="pwr-label" text-anchor="middle">+5V</text>
@@ -218,35 +204,12 @@
 <line x1="215" y1="600" x2="315" y2="600" class="wire"/>
 <line x1="265" y1="600" x2="265" y2="610" class="wire"/>
 <path d="M 265 610 V 618 M 252 618 H 278 M 257 625 H 273 M 262 632 H 268" class="gnd"/>
-<line x1="570" y1="610" x2="480" y2="610" class="wire"/>
-<line x1="570" y1="640" x2="480" y2="640" class="wire"/>
-<circle cx="480" cy="610" r="3" class="node"/>
-<circle cx="480" cy="640" r="3" class="node"/>
-<line x1="480" y1="610" x2="480" y2="618" class="wire"/>
-<line x1="465" y1="618" x2="495" y2="618" class="cap"/>
-<rect x="472" y="621" width="16" height="8" rx="2" class="res"/>
-<line x1="465" y1="632" x2="495" y2="632" class="cap"/>
-<line x1="480" y1="635" x2="480" y2="640" class="wire"/>
-<text x="500" y="584" class="tiny" text-anchor="start">X1  10 MHz</text>
-<line x1="400" y1="610" x2="415" y2="610" class="wire"/>
-<line x1="415" y1="599" x2="415" y2="621" class="cap"/>
-<line x1="425" y1="599" x2="425" y2="621" class="cap"/>
-<line x1="425" y1="610" x2="440" y2="610" class="wire"/>
-<line x1="480" y1="610" x2="440" y2="610" class="wire"/>
-<line x1="400" y1="610" x2="380" y2="610" class="wire"/>
-<line x1="400" y1="640" x2="415" y2="640" class="wire"/>
-<line x1="415" y1="629" x2="415" y2="651" class="cap"/>
-<line x1="425" y1="629" x2="425" y2="651" class="cap"/>
-<line x1="425" y1="640" x2="440" y2="640" class="wire"/>
-<line x1="480" y1="640" x2="440" y2="640" class="wire"/>
-<line x1="400" y1="640" x2="380" y2="640" class="wire"/>
-<line x1="380" y1="610" x2="380" y2="640" class="wire"/>
-<line x1="380" y1="640" x2="380" y2="650" class="wire"/>
-<path d="M 380 650 V 658 M 367 658 H 393 M 372 665 H 388 M 377 672 H 383" class="gnd"/>
-<text x="420" y="594" class="tiny" text-anchor="middle">C2 22pF</text>
-<text x="420" y="670" class="tiny" text-anchor="middle">C3 22pF</text>
-<text x="120" y="700" class="note" text-anchor="start">10 MHz 晶振 + 22pF ×2</text>
-<text x="120" y="718" class="note" text-anchor="start">HSPLL ×4 = 40 MHz</text>
+<rect x="380" y="590" width="190" height="82" rx="8" class="board"/>
+<text x="475" y="615" class="small" text-anchor="middle">13/14 空接（NC）</text>
+<text x="475" y="637" class="small" text-anchor="middle">使用內建振盪器</text>
+<text x="475" y="659" class="tiny" text-anchor="middle">8 MHz ×4 PLL = 32 MHz</text>
+<text x="120" y="700" class="note" text-anchor="start">內建 8 MHz ×4 PLL = 32 MHz</text>
+<text x="120" y="718" class="note" text-anchor="start">13/14 空接（不需晶振）</text>
 <line x1="1030" y1="310" x2="1178" y2="310" class="wire"/>
 <line x1="1178" y1="310" x2="1198" y2="310" class="wire"/>
 <line x1="1222" y1="310" x2="1242" y2="310" class="wire"/>
@@ -363,9 +326,9 @@
 <rect x="150" y="988" width="150" height="24" class="table-row"/>
 <text x="158" y="1005" class="table-text" text-anchor="start">MCLR</text>
 <rect x="300" y="988" width="320" height="24" class="table-row"/>
-<text x="308" y="1005" class="table-text" text-anchor="start">10k 上拉至 +5V；100nF 至 GND</text>
+<text x="308" y="1005" class="table-text" text-anchor="start">只接 ICSP VPP（pin 1）</text>
 <rect x="620" y="988" width="1120" height="24" class="table-row"/>
-<text x="628" y="1005" class="table-note" text-anchor="start">低電位復位；ICSP pin1；可選復位鈕至 GND</text>
+<text x="628" y="1005" class="table-note" text-anchor="start">MCLRE=OFF；不使用 MCLR 復位</text>
 <rect x="60" y="1012" width="90" height="24" class="table-alt"/>
 <text x="68" y="1029" class="table-pin" text-anchor="start">11, 32</text>
 <rect x="150" y="1012" width="150" height="24" class="table-alt"/>
@@ -385,19 +348,19 @@
 <rect x="60" y="1060" width="90" height="24" class="table-alt"/>
 <text x="68" y="1077" class="table-pin" text-anchor="start">13</text>
 <rect x="150" y="1060" width="150" height="24" class="table-alt"/>
-<text x="158" y="1077" class="table-text" text-anchor="start">OSC1</text>
+<text x="158" y="1077" class="table-text" text-anchor="start">OSC1/RA7</text>
 <rect x="300" y="1060" width="320" height="24" class="table-alt"/>
-<text x="308" y="1077" class="table-text" text-anchor="start">10 MHz 晶振；22pF 至 GND</text>
+<text x="308" y="1077" class="table-text" text-anchor="start">空接（NC）</text>
 <rect x="620" y="1060" width="1120" height="24" class="table-alt"/>
-<text x="628" y="1077" class="table-note" text-anchor="start">HSPLL ×4 = 40 MHz</text>
+<text x="628" y="1077" class="table-note" text-anchor="start">內建振盪器；不需外部晶振</text>
 <rect x="60" y="1084" width="90" height="24" class="table-row"/>
 <text x="68" y="1101" class="table-pin" text-anchor="start">14</text>
 <rect x="150" y="1084" width="150" height="24" class="table-row"/>
-<text x="158" y="1101" class="table-text" text-anchor="start">OSC2</text>
+<text x="158" y="1101" class="table-text" text-anchor="start">OSC2/RA6</text>
 <rect x="300" y="1084" width="320" height="24" class="table-row"/>
-<text x="308" y="1101" class="table-text" text-anchor="start">10 MHz 晶振；22pF 至 GND</text>
+<text x="308" y="1101" class="table-text" text-anchor="start">空接（NC）</text>
 <rect x="620" y="1084" width="1120" height="24" class="table-row"/>
-<text x="628" y="1101" class="table-note" text-anchor="start"></text>
+<text x="628" y="1101" class="table-note" text-anchor="start">INTIO67：RA6/RA7 可當一般 I/O</text>
 <rect x="60" y="1108" width="90" height="24" class="table-alt"/>
 <text x="68" y="1125" class="table-pin" text-anchor="start">33</text>
 <rect x="150" y="1108" width="150" height="24" class="table-alt"/>

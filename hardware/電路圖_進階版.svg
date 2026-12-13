@@ -37,7 +37,7 @@
 
 <rect x="700" y="175" width="300" height="705" rx="14" class="chip"/>
 <text x="850" y="210" class="h2" text-anchor="middle">U1 PIC18F4520-I/P</text>
-<text x="850" y="232" class="small" text-anchor="middle">DIP-40 ・ 40 MHz（10 MHz × HSPLL）</text>
+<text x="850" y="232" class="small" text-anchor="middle">DIP-40 ・ 32 MHz（內建 8 MHz ×4 PLL）</text>
 <line x1="645" y1="250" x2="700" y2="250" class="stub"/>
 <text x="712" y="255" class="pin used">MCLR/VPP</text><text x="692" y="245" class="pinum used" text-anchor="end">1</text>
 <line x1="645" y1="280" x2="700" y2="280" class="stub"/>
@@ -63,9 +63,9 @@
 <line x1="645" y1="580" x2="700" y2="580" class="stub"/>
 <text x="712" y="585" class="pin used">VSS</text><text x="692" y="575" class="pinum used" text-anchor="end">12</text>
 <line x1="645" y1="610" x2="700" y2="610" class="stub"/>
-<text x="712" y="615" class="pin used">OSC1</text><text x="692" y="605" class="pinum used" text-anchor="end">13</text>
+<text x="712" y="615" class="pin">OSC1/RA7 (NC)</text><text x="692" y="605" class="pinum" text-anchor="end">13</text>
 <line x1="645" y1="640" x2="700" y2="640" class="stub"/>
-<text x="712" y="645" class="pin used">OSC2</text><text x="692" y="635" class="pinum used" text-anchor="end">14</text>
+<text x="712" y="645" class="pin">OSC2/RA6 (NC)</text><text x="692" y="635" class="pinum" text-anchor="end">14</text>
 <line x1="645" y1="670" x2="700" y2="670" class="stub"/>
 <text x="712" y="675" class="pin">RC0</text><text x="692" y="665" class="pinum" text-anchor="end">15</text>
 <line x1="645" y1="700" x2="700" y2="700" class="stub"/>
@@ -118,15 +118,11 @@
 <text x="988" y="285" class="pin used" text-anchor="end">RB6/PGC</text><text x="1008" y="275" class="pinum used">39</text>
 <line x1="1000" y1="250" x2="1055" y2="250" class="stub"/>
 <text x="988" y="255" class="pin used" text-anchor="end">RB7/PGD</text><text x="1008" y="245" class="pinum used">40</text>
-<path d="M645 250 H520" class="wire"/>
-<circle cx="580" cy="250" r="4" class="node"/>
-<path d="M580 165 V187.5 M580 227.5 V250" class="wire"/><rect x="573" y="187.5" width="14" height="40" class="res"/>
-<text x="594" y="212.5" class="small" text-anchor="start">R1 10 kΩ</text>
-<path d="M580 165 v-22 M574 151 l6 -9 l6 9" class="power"/><text x="580" y="137" class="pw" text-anchor="middle">+5V</text>
-<path d="M520 250 h-0 M520 239 v22 M512 239 v22" class="part"/>
-<path d="M512 250 H470 V258" class="wire"/>
-<path d="M470 258 v8 M458 266 h24 M462 271 h16 M466 276 h8" class="gnd"/>
-<text x="516" y="232" class="small" text-anchor="middle">C1 100 nF</text>
+<path d="M645 250 H620" class="wire"/>
+<rect x="566" y="238" width="54" height="24" rx="5" class="netbox"/>
+<text x="593" y="255" class="net" text-anchor="middle">MCLR</text>
+<text x="470" y="330" class="small">MCLRE=OFF：pin 1 不接 10k/100nF</text>
+<text x="470" y="348" class="small">只接 ICSP VPP（燒錄用）</text>
 <rect x="150" y="222" width="270" height="160" rx="10" class="newbox"/>
 <rect x="160" y="351" width="88" height="22" rx="11" fill="#f97316"/><text x="168" y="367" font-size="12" font-weight="700" fill="#fff">ADC 調速</text>
 <path d="M300 250 V260 M300 320 V332" class="wire"/><rect x="293" y="260" width="14" height="60" class="res"/>
@@ -151,23 +147,10 @@
 <text x="346" y="480.0" class="small">10 µF</text>
 <path d="M225 500 H330" class="gnd"/>
 <path d="M278 500 v8 M266 508 h24 M270 513 h16 M274 518 h8" class="gnd"/>
-<path d="M645 610 H560" class="wire"/>
-<path d="M645 640 H560" class="wire"/>
-<rect x="524" y="616" width="16" height="18" fill="#fff" stroke="#1f2937" stroke-width="2"/>
-<path d="M515 616 h34 M515 634 h34 M532 610 v6 M532 640 v-6" class="part"/>
-<path d="M532 610 H560" class="wire"/>
-<path d="M532 640 H560" class="wire"/>
-<text x="574" y="630" class="small">X1 10 MHz</text>
-<path d="M532 610 H484" class="wire"/>
-<path d="M484 599 v22 M476 599 v22" class="part"/>
-<path d="M476 610 H450" class="wire"/>
-<text x="442" y="615" class="small" text-anchor="end">C2 22 pF</text>
-<path d="M532 640 H484" class="wire"/>
-<path d="M484 629 v22 M476 629 v22" class="part"/>
-<path d="M476 640 H450" class="wire"/>
-<text x="442" y="645" class="small" text-anchor="end">C3 22 pF</text>
-<path d="M450 610 V640" class="wire"/>
-<path d="M450 640 v8 M438 648 h24 M442 653 h16 M446 658 h8" class="gnd"/>
+<rect x="430" y="585" width="170" height="75" rx="8" class="box"/>
+<text x="515" y="608" class="small" text-anchor="middle">13/14 空接（NC）</text>
+<text x="515" y="630" class="small" text-anchor="middle">內建振盪器</text>
+<text x="515" y="651" class="small" text-anchor="middle">8 MHz ×4 PLL = 32 MHz</text>
 <rect x="150" y="666" width="480" height="122" rx="10" class="newbox"/>
 <rect x="160" y="670" width="100" height="22" rx="11" fill="#f97316"/><text x="168" y="686" font-size="12" font-weight="700" fill="#fff">PWM 警示燈</text>
 <path d="M470 700 H537.5 M577.5 700 H645" class="wire"/><rect x="537.5" y="693" width="40" height="14" class="res"/>
@@ -376,7 +359,7 @@
 <text x="910" y="1535" class="th">備註</text>
 <line x1="60" y1="1574" x2="1740" y2="1574" stroke="#e5e7eb"/>
 <text x="70" y="1564" class="td">1</text><text x="200" y="1564" class="td">MCLR</text>
-<text x="350" y="1564" class="td">10 kΩ 到 +5V，100 nF 到 GND</text><text x="910" y="1564" class="tds">ICSP 1</text>
+<text x="350" y="1564" class="td">只接 ICSP VPP（pin 1）</text><text x="910" y="1564" class="tds">MCLRE=OFF；不用 10k/100nF</text>
 <rect x="60" y="1574" width="1680" height="30" fill="#fff7ed"/>
 <line x1="60" y1="1604" x2="1740" y2="1604" stroke="#e5e7eb"/>
 <text x="70" y="1594" class="tdn">2</text><text x="200" y="1594" class="tdn">RA0/AN0</text>
@@ -388,8 +371,8 @@
 <text x="70" y="1654" class="td">12, 31</text><text x="200" y="1654" class="td">VSS</text>
 <text x="350" y="1654" class="td">GND</text><text x="910" y="1654" class="tds">兩腳都要接</text>
 <line x1="60" y1="1694" x2="1740" y2="1694" stroke="#e5e7eb"/>
-<text x="70" y="1684" class="td">13, 14</text><text x="200" y="1684" class="td">OSC1/2</text>
-<text x="350" y="1684" class="td">10 MHz 石英，各 22 pF 到 GND</text><text x="910" y="1684" class="tds">HSPLL ×4 = 40 MHz</text>
+<text x="70" y="1684" class="td">13, 14</text><text x="200" y="1684" class="td">OSC1/2 (RA7/RA6)</text>
+<text x="350" y="1684" class="td">空接（NC）</text><text x="910" y="1684" class="tds">內建 8 MHz ×4 PLL = 32 MHz，免石英</text>
 <rect x="60" y="1694" width="1680" height="30" fill="#fff7ed"/>
 <line x1="60" y1="1724" x2="1740" y2="1724" stroke="#e5e7eb"/>
 <text x="70" y="1714" class="tdn">16</text><text x="200" y="1714" class="tdn">RC1/CCP2</text>
@@ -425,5 +408,5 @@
 <line x1="60" y1="1994" x2="1740" y2="1994" stroke="#e5e7eb"/>
 <text x="70" y="1984" class="td">39, 40</text><text x="200" y="1984" class="td">RB6, RB7</text>
 <text x="350" y="1984" class="td">ICSP PGC、PGD</text><text x="910" y="1984" class="tds">燒錄用，不要接按鈕</text>
-<text x="60" y="2022" class="small">零件：PIC18F4520 ×1、10 MHz 石英 ×1、22 pF ×2、100 nF ×2、10 µF ×1、10 kΩ 電阻 ×8、10 kΩ 可變電阻 ×1、330 Ω ×2、LED ×2、按鈕 ×13、CH340 USB-TTL ×1（或 Pico W ×1＋2.2 kΩ、3.3 kΩ 各 1）。接線前先斷電，用電表確認 +5V 與 GND 沒有短路。</text>
+<text x="60" y="2022" class="small">零件：PIC18F4520 ×1（內建振盪器，免石英）、100 nF ×1、10 µF ×1、10 kΩ 電阻 ×7、10 kΩ 可變電阻 ×1、330 Ω ×2、LED ×2、按鈕 ×13、CH340 USB-TTL ×1（或 Pico W ×1＋2.2 kΩ、3.3 kΩ 各 1）。接線前先斷電，用電表確認 +5V 與 GND 沒有短路。</text>
 </svg>

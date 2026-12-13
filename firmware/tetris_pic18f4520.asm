@@ -1,7 +1,7 @@
 ;==============================================================================
 ;  File    : tetris_pic18f4520.asm
 ;  Project : 2026 Microprocessor Final Project - Tetris (UART version)
-;  Target  : PIC18F4520, 10 MHz crystal, HSPLL -> Fosc = 40 MHz
+;  Target  : PIC18F4520, internal oscillator, 8 MHz + 4x PLL -> Fosc = 32 MHz
 ;  Tool    : MPLAB X IDE v5.20 + MPASM (absolute code, no linker needed)
 ;
 ;  Hardware
@@ -34,7 +34,7 @@
 ;------------------------------------------------------------------------------
 ; Configuration bits
 ;------------------------------------------------------------------------------
-        CONFIG  OSC = HSPLL             ; HS crystal with 4x PLL
+        CONFIG  OSC = INTIO67           ; internal oscillator, RA6/RA7 are I/O
         CONFIG  FCMEN = OFF
         CONFIG  IESO = OFF
         CONFIG  PWRT = ON
@@ -45,7 +45,7 @@
         CONFIG  CCP2MX = PORTBE
         CONFIG  PBADEN = OFF            ; RB0..RB4 digital I/O at reset
         CONFIG  LPT1OSC = OFF
-        CONFIG  MCLRE = ON              ; MCLR pin enabled
+        CONFIG  MCLRE = OFF             ; MCLR disabled; pin 1 is RE3 (no 10k; ICSP uses VPP)
         CONFIG  STVREN = ON
         CONFIG  LVP = OFF               ; high voltage ICSP
         CONFIG  XINST = OFF
@@ -138,9 +138,9 @@ txbuf   EQU 0x200       ; 208 bytes : complete UART frame copy buffer
 HighInt:
 
         bcf     INTCON,TMR0IF
-        movlw   0xD8                    ; reload for 1.000 ms at 40 MHz
-        movwf   TMR0H                   ; 65536 - 10000 = 0xD8F0
-        movlw   0xF0
+        movlw   0xE0                    ; reload for 1.000 ms at 32 MHz
+        movwf   TMR0H                   ; 65536 - 8000 = 0xE0C0
+        movlw   0xC0
         movwf   TMR0L
 
         ; ---- 100 ms heartbeat : ask main loop to send a frame ----
@@ -940,6 +940,18 @@ send_board_loop:
 ; main : initialise hardware and run the game loop
 ;------------------------------------------------------------------------------
 main:
+        movlw   0x70                    ; internal oscillator, 8 MHz
+        movwf   OSCCON
+        bsf     OSCTUNE,PLLEN           ; 4x PLL -> 32 MHz
+        clrf    t_r                     ; wait for the PLL to lock
+pll_outer:
+        clrf    t_c
+pll_inner:
+        decfsz  t_c,F
+        bra     pll_inner
+        decfsz  t_r,F
+        bra     pll_outer
+
         movlw   0x0F                    ; all analog inputs digital
         movwf   ADCON1
         movlw   0xFF                    ; PORTB all inputs (buttons)
@@ -951,20 +963,20 @@ main:
         ; ---- Timer0 : 16 bit, internal clock, no prescaler, 1 ms ----
         movlw   0x88
         movwf   T0CON
-        movlw   0xD8
+        movlw   0xE0
         movwf   TMR0H
-        movlw   0xF0
+        movlw   0xC0
         movwf   TMR0L
         bcf     INTCON,TMR0IF
         bsf     INTCON,TMR0IE
 
-        ; ---- UART : 115200 8N1, BRG16 = 1, BRGH = 1, SPBRG = 86 ----
+        ; ---- UART : 115200 8N1, BRG16 = 1, BRGH = 1, SPBRG = 68 ----
         movlw   0x24                    ; TXEN = 1, BRGH = 1
         movwf   TXSTA
         movlw   0x90                    ; SPEN = 1, CREN = 1
         movwf   RCSTA
         bsf     BAUDCON,BRG16
-        movlw   d'86'
+        movlw   d'68'
         movwf   SPBRG
         clrf    SPBRGH
 

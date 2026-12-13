@@ -1,7 +1,7 @@
 ;==============================================================================
 ;  File    : tetris_vs_pic18f4520.asm
 ;  Project : 2026 Microprocessor Final Project - Two-player Tetris with AI
-;  Target  : PIC18F4520, 10 MHz crystal, HSPLL -> Fosc = 40 MHz (10 MIPS)
+;  Target  : PIC18F4520, internal oscillator, 8 MHz + 4x PLL -> Fosc = 32 MHz
 ;  Tool    : MPLAB X IDE v5.20 + MPASM (absolute code, no linker needed)
 ;
 ;  Modules used
@@ -59,7 +59,7 @@
 ;------------------------------------------------------------------------------
 ; Configuration bits
 ;------------------------------------------------------------------------------
-        CONFIG  OSC = HSPLL             ; HS crystal with 4x PLL
+        CONFIG  OSC = INTIO67           ; internal oscillator, RA6/RA7 are I/O
         CONFIG  FCMEN = OFF
         CONFIG  IESO = OFF
         CONFIG  PWRT = ON
@@ -70,7 +70,7 @@
         CONFIG  CCP2MX = PORTC          ; CCP2 on RC1 (RB3 is a button)
         CONFIG  PBADEN = OFF            ; RB0..RB4 digital I/O at reset
         CONFIG  LPT1OSC = OFF
-        CONFIG  MCLRE = ON
+        CONFIG  MCLRE = OFF             ; no 10k on pin 1; ICSP uses VPP
         CONFIG  STVREN = ON
         CONFIG  LVP = OFF
         CONFIG  XINST = OFF
@@ -283,9 +283,9 @@ isr_timer:
         btfss   INTCON,TMR0IF
         bra     isr_exit
         bcf     INTCON,TMR0IF
-        movlw   0xD8                    ; 65536 - 10000 = 0xD8F0 -> 1 ms
+        movlw   0xE0                    ; 65536 - 8000 = 0xE0C0 -> 1 ms at 32 MHz
         movwf   TMR0H
-        movlw   0xF0
+        movlw   0xC0
         movwf   TMR0L
         incf    tick_ms,F
         movlw   d'10'
@@ -455,7 +455,7 @@ s2_down:
         return
 
 ;------------------------------------------------------------------------------
-; LEDs (PWM duty = CCPRxL, PR2 = 255, 2.44 kHz)
+; LEDs (PWM duty = CCPRxL, PR2 = 255, 1.95 kHz)
 ;   running, safe        : breathing (duty follows a squared triangle, 2.56 s)
 ;   running, height >= 12: on / off blink, faster when higher
 ;   under attack         : fast blink for 1 s
@@ -1641,11 +1641,23 @@ ov_loop:
 ;------------------------------------------------------------------------------
 main:
         movlb   0
+        movlw   0x70                    ; internal oscillator, 8 MHz
+        movwf   OSCCON
+        bsf     OSCTUNE,PLLEN           ; 4x PLL -> 32 MHz
         lfsr    0, 0x000                ; clear variables and contexts
 ram_clr:
         clrf    POSTINC0
         tstfsz  FSR0L
         bra     ram_clr
+
+        clrf    tmpx                    ; wait for the PLL to lock
+pll_outer:
+        clrf    tmpy
+pll_inner:
+        decfsz  tmpy,F
+        bra     pll_inner
+        decfsz  tmpx,F
+        bra     pll_outer
 
         movlw   0x0E                    ; AN0 analog, the rest digital
         movwf   ADCON1
@@ -1660,7 +1672,7 @@ ram_clr:
         movlw   0x80                    ; RC7 in, RC6 TX, RC1 / RC2 PWM out
         movwf   TRISC
 
-        ; ---- PWM : Timer2 prescaler 16, PR2 = 255 -> 2.44 kHz ----
+        ; ---- PWM : Timer2 prescaler 16, PR2 = 255 -> 1.95 kHz ----
         setf    PR2
         clrf    CCPR1L
         clrf    CCPR2L
@@ -1673,20 +1685,20 @@ ram_clr:
         ; ---- Timer0 : 16 bit, no prescaler, 1 ms ----
         movlw   0x88
         movwf   T0CON
-        movlw   0xD8
+        movlw   0xE0
         movwf   TMR0H
-        movlw   0xF0
+        movlw   0xC0
         movwf   TMR0L
         bcf     INTCON,TMR0IF
         bsf     INTCON,TMR0IE
 
-        ; ---- UART : 115200 8N1, BRG16 = 1, BRGH = 1, SPBRG = 86 ----
+        ; ---- UART : 115200 8N1, BRG16 = 1, BRGH = 1, SPBRG = 68 ----
         movlw   0x24                    ; TXEN, BRGH
         movwf   TXSTA
         movlw   0x90                    ; SPEN, CREN
         movwf   RCSTA
         bsf     BAUDCON,BRG16
-        movlw   d'86'
+        movlw   d'68'
         movwf   SPBRG
         clrf    SPBRGH
 

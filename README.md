@@ -82,14 +82,15 @@
 |---|---|---|
 | 左移／右移／軟降／硬降／旋轉／暫停 | RB0–RB5（33–38 腳） | 按鈕一端接腳位、另一端接 **GND** |
 | UART TX | RC6（25 腳） | 接 USB-TTL 的 **RXD** |
-| MCLR | 1 腳 | 10 kΩ 接 +5V、100 nF 接 GND |
-| 振盪器 | 13、14 腳 | 10 MHz 石英＋22 pF ×2 |
+| MCLR | 1 腳 | 不接 10k/100nF；只接 ICSP VPP（MCLRE=OFF） |
+| 振盪器 | 13、14 腳 | 目前韌體用**內建振盪器**（8 MHz ×4 PLL = 32 MHz），石英可省略；要外接時才接 10 MHz 石英＋22 pF ×2 |
 | 電源 | VDD 11/32、VSS 12/31 | 兩組都要接 |
 
 **注意事項**
 - 按鈕是 **active-low**：按下 = 0，用 PIC 內建上拉，**不用外接電阻**。這跟 Lab7（接 +5V、10 kΩ 下拉）**相反，不能照抄 Lab7**。
 - PIC 和 USB-TTL 的 **GND 要接在一起**。
 - USB-TTL 要用 **5V 版本**（CH340 可以，CP2102 是 3.3V）。
+- `MCLRE=OFF`：pin 1 不用 10k/100nF；ICSP 燒錄時 PICkit 會給 VPP，平時空接即可。
 
 ### 建議換大顆按鈕
 小按鈕很難按，建議改成**街機搖桿＋3 顆 30 mm 街機按鈕**（蝦皮、露天搜尋「街機按鈕」「街機搖桿」，約 NT$300 以內）。
@@ -249,7 +250,8 @@ project/
 ├─ README.md                       本文件
 ├─ firmware/
 │  ├─ tetris_pic18f4520.asm        單人版（備用）
-│  └─ tetris_vs_pic18f4520.asm     進階版：雙人＋AI＋ADC＋PWM
+│  ├─ tetris_vs_pic18f4520.asm     進階版：雙人＋AI＋ADC＋PWM
+│  └─ hw_test.c                    硬體測試（XC8，不含遊戲，見 14.8）
 ├─ hardware/
 │  ├─ 電路圖.png / .svg             單人版
 │  ├─ 電路圖_進階版.png / .svg      進階版
@@ -270,7 +272,7 @@ project/
 
 ### 14.1 接線（照 `hardware/電路圖_進階版.png`）
 
-先接好單人版的最小系統（電源、MCLR、10 MHz 石英、RB0–RB5 按鈕、USB-TTL），再加上下面這些：
+先接好單人版的最小系統（電源、RB0–RB5 按鈕、USB-TTL、ICSP），再加上下面這些：
 
 | 新增 | 接法 | 常見錯誤 |
 |---|---|---|
@@ -289,7 +291,7 @@ project/
 4. 專案 **Properties → mpasm (Global Options)** 勾選 **Build in absolute mode**（程式用 `ORG` 絕對位址，不需要 linker）。
 5. 按 **Build（鎚子）**，Output 視窗要看到 `BUILD SUCCESSFUL`。如果有錯誤，把錯誤訊息貼給負責韌體的人。
 6. PICkit 接 ICSP 五支腳（MCLR、+5V、GND、PGD＝RB7、PGC＝RB6），按 **Make and Program Device**。
-7. 燒完後拔掉 PICkit（或在 Properties 把 PICkit 供電關掉），改用外部 5 V 供電，按一下 MCLR 重置。
+7. 燒完後拔掉 PICkit（或在 Properties 把 PICkit 供電關掉），改用外部 5 V 供電，重新上電一次（`MCLRE=OFF`，沒有 MCLR 復位）。
 
 ### 14.3 開網頁
 
@@ -329,11 +331,11 @@ project/
 ### 14.6 程式架構重點（寫報告用）
 
 - **Interrupt**：只用一個高優先權中斷向量，同時處理 Timer0（每 1 ms）和 UART TX；用 `retfie FAST` 自動還原 W、STATUS、BSR，另外手動保存 PRODL/PRODH。
-- **Timer**：Timer0 每 1 ms → 每 10 ms 掃描按鍵、扣下落計數、更新 LED；Timer2 當 PWM 時基（PR2 = 255，預除 16 → 2.44 kHz）。
+- **Timer**：Timer0 每 1 ms → 每 10 ms 掃描按鍵、扣下落計數、更新 LED；Timer2 當 PWM 時基（PR2 = 255，預除 16 → 1.95 kHz）。
 - **ADC**：AN0 靠左對齊取 8 位元，`下落間隔 = 60 − 旋鈕 × 50 / 256`（單位 10 ms）。
 - **PWM**：CCPR1L／CCPR2L 每 10 ms 更新一次亮度；呼吸燈用三角波平方，讓亮度變化看起來更自然。
 - **雙人切換**：兩位玩家各有一份 17 bytes 的「狀態」，主迴圈輪流把它複製到工作變數，處理完再存回去，所以同一套遊戲程式可以給兩個玩家用。盤面放在 0x100、0x200，FSR 高位元組直接當玩家盤面頁。
-- **AI**：每顆新方塊試 4 種旋轉 × 12 個位置，先把方塊暫時放進盤面算成本再拿掉，選成本最低的。`成本 = 51×總高度 + 36×空洞 + 18×凹凸 + 76×(4 − 消行數)`，全部是非負的 16 位元無號數，不用處理有號數運算。模擬量測一次規劃約 **32–35 ms**，之後每 50 ms 按一次模擬按鍵。
+- **AI**：每顆新方塊試 4 種旋轉 × 12 個位置，先把方塊暫時放進盤面算成本再拿掉，選成本最低的。`成本 = 51×總高度 + 36×空洞 + 18×凹凸 + 76×(4 − 消行數)`，全部是非負的 16 位元無號數，不用處理有號數運算。模擬量測一次規劃約 **40 ms**（32 MHz），之後每 50 ms 按一次模擬按鍵。
 - **亂數**：16 位元 LFSR＋7-bag（每 7 顆一定各出現一次），比單人版的方法公平。
 
 ### 14.7 上板除錯順序
@@ -344,6 +346,28 @@ project/
 4. 轉可變電阻，網頁「下落間隔」數字要跟著變 → ADC OK。
 5. LED 要有呼吸燈 → PWM OK。完全不亮先檢查 LED 方向和 330 Ω。
 6. 按 RD5 讓玩家 1 變 AI，看它自己移動、落底。
+
+### 14.8 硬體測試程式（`firmware/hw_test.c`）
+
+接完線、燒遊戲之前，先用這支 C 程式確認每條線都接對。腳位、CONFIG、32 MHz 時脈都跟遊戲韌體一樣，單人版板子也能用（P2／LED 部分忽略）。
+
+**建專案（XC8）**
+1. **專案路徑不能有中文**（XC8 會找不到檔案）。把 `hw_test.c` 複製到英文路徑，例如 `C:\Users\<你>\MPLABXProjects\HW_TEST.X\`。
+2. **File → New Project → Standalone Project**，Device 選 **PIC18F4520**，Tool 選 PICkit，Compiler 選 **XC8**，把 `hw_test.c` 加進 Source Files。
+3. 按 **Make and Program Device**，燒完拔掉 PICkit，重新上電。
+
+**看結果**
+1. 上電時 LED1 亮 0.5 秒、再換 LED2 亮 0.5 秒 → 晶片有在跑、PWM 和 LED 接對（不用電腦）。
+2. 關掉遊戲網頁，用 PuTTY／Tera Term／Arduino Serial Monitor 開 CH340 的 COM 埠，**115200 8N1**（預設常是 9600，沒改會看到亂碼）。
+3. 會印出 `P1[......] P2[.......] ADC=128 LED1=128 LED2=127`，有變化就印一行：
+
+| 怎麼做 | 正常結果 | 不正常代表 |
+|---|---|---|
+| 什麼都不按 | 全部是 `.` | 出現字母 → 那支腳短路到 GND，或 RD 腳少了 10 kΩ 上拉 |
+| 一顆一顆按 P1（RB0–RB5） | 出現 `L R S H T P`，LED1 閃 | 沒字母 → 按鈕／線斷了或插錯腳 |
+| 一顆一顆按 P2（RD0–RD6） | 出現 `L R S H T 1 2`，LED2 閃 | 同上 |
+| 旋鈕轉到底 | ADC 約 0 → 255，LED1 變亮、LED2 變暗 | 一直 0 或 255 → 中間腳沒接 pin 2 或兩端沒接 |
+| 終端機打 `a` | `RX: 'a' = 97` | 沒反應 → RC7 ← TXD 沒接（可選，不影響遊戲） |
 
 ---
 
